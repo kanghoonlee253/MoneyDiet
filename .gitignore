@@ -1,0 +1,7 @@
+# 로컬 검증 도구 (재설치: npm install puppeteer)
+node_modules/
+.localnode/
+package-lock.json
+verify-dashboard.png
+.DS_Store
+.claude/

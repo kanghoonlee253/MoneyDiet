@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>월급 × 칼로리 실시간 카운터</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💸</text></svg>">
+<style>
+  :root{
+    --bg:#05070b; --panel:rgba(255,255,255,.02); --line:rgba(255,255,255,.07);
+    --text:#e9edf4; --muted:#7d8598;
+    --money:#4ade80; --money-dim:#1f4d33; --money-glow:rgba(74,222,128,.55);
+    --cal:#fb923c;   --cal-dim:#4d301a;   --cal-glow:rgba(251,146,60,.55);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR",sans-serif;
+    background:var(--bg); color:var(--text); overflow-x:hidden; min-height:100%;
+  }
+  #fx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+
+  /* ============ 대시보드 (좌우 분할) ============ */
+  .split{position:relative;z-index:1;display:flex;min-height:100vh}
+  .col{flex:1;padding:34px 40px;display:flex;flex-direction:column;min-width:0}
+  .col.money{border-right:1px solid var(--line);
+    background:radial-gradient(600px 380px at 30% 8%, rgba(74,222,128,.06), transparent 70%)}
+  .col.cal{
+    background:radial-gradient(600px 380px at 70% 8%, rgba(251,146,60,.06), transparent 70%)}
+
+  .colhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:auto}
+  .tag{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:800;letter-spacing:.3px}
+  .dot{width:9px;height:9px;border-radius:50%}
+  .money .dot{background:var(--money);box-shadow:0 0 10px var(--money-glow)}
+  .cal .dot{background:var(--cal);box-shadow:0 0 10px var(--cal-glow)}
+  .meta{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .meta .edit{cursor:pointer;margin-left:10px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+  .meta .edit:hover{color:var(--text)}
+
+  .hero{text-align:center;margin:auto 0}
+  .herolabel{font-size:14px;color:var(--muted);margin-bottom:18px;letter-spacing:.5px}
+  .heronum{font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+  .money .heronum{font-size:clamp(44px,7vw,104px);color:var(--money);text-shadow:0 0 42px var(--money-glow)}
+  .cal .heronum{font-size:clamp(44px,7vw,104px);color:var(--cal);text-shadow:0 0 42px var(--cal-glow)}
+  .heronum .unit{font-size:.34em;font-weight:800;margin-left:.12em;color:var(--text);opacity:.55;letter-spacing:0}
+  .herosub{margin-top:16px;font-size:15px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .progress{margin:28px 0 6px}
+  .prow{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:9px}
+  .prow .l{color:var(--muted)} .prow .l b{color:var(--text);font-weight:800}
+  .prow .r{color:var(--muted);font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:6px;transition:width .4s ease}
+  .money .bar i{background:linear-gradient(90deg,#22c55e,#86efac);box-shadow:0 0 12px var(--money-glow)}
+  .cal .bar i{background:linear-gradient(90deg,#f97316,#fdba74);box-shadow:0 0 12px var(--cal-glow)}
+
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:26px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+  .tile .tl{font-size:11px;color:var(--muted);margin-bottom:6px;font-weight:600}
+  .tile .tv{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+  .money .tile .tv{color:var(--money)} .cal .tile .tv{color:var(--cal)}
+
+  /* 음식 */
+  .foodwrap{margin-top:26px}
+  .foodhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+  .foodhead .t{font-size:13px;font-weight:800}
+  .foodhead .c{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .addbtn{width:100%;border:1.5px dashed rgba(251,146,60,.5);background:rgba(251,146,60,.05);
+    color:var(--cal);border-radius:12px;padding:13px;font-size:14px;font-weight:800;cursor:pointer;transition:all .15s}
+  .addbtn:hover{background:rgba(251,146,60,.12)}
+  .picker{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .picker.hidden{display:none}
+  .food{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:10px 4px;
+    text-align:center;cursor:pointer;transition:all .12s;user-select:none}
+  .food:hover{border-color:var(--cal);transform:translateY(-2px)}
+  .food:active{transform:scale(.92)}
+  .food .em{font-size:22px;display:block} .food .nm{font-size:11px;margin-top:3px}
+  .food .kc{font-size:10px;color:var(--muted)}
+  .eaten{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;min-height:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:rgba(251,146,60,.1);
+    border:1px solid rgba(251,146,60,.3);border-radius:20px;padding:5px 10px;font-size:12.5px}
+  .chip .x{cursor:pointer;color:var(--muted);font-weight:700} .chip .x:hover{color:var(--cal)}
+  .empty{color:var(--muted);font-size:12.5px;margin-top:10px}
+
+  .pop{animation:pop .35s ease}
+  @keyframes pop{0%{transform:scale(1)}35%{transform:scale(1.1)}100%{transform:scale(1)}}
+
+  /* ============ 설정 (모달) ============ */
+  .overlay{position:fixed;inset:0;z-index:5;background:rgba(3,5,8,.82);backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;padding:20px}
+  .overlay.hidden{display:none}
+  .setup{width:100%;max-width:440px;background:linear-gradient(180deg,#141824,#0d1017);
+    border:1px solid var(--line);border-radius:20px;padding:26px;max-height:92vh;overflow:auto}
+  .setup h2{font-size:20px;font-weight:900;margin-bottom:4px;text-align:center}
+  .setup .sub{text-align:center;color:var(--muted);font-size:13px;margin-bottom:22px}
+  .field{margin-bottom:15px}
+  .field label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:7px;font-weight:600}
+  .field input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;color:var(--text);font-size:16px;outline:none;transition:border-color .15s}
+  .field input:focus{border-color:#6366f1}
+  .iw{position:relative}.iw .u{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+  .frow{display:flex;gap:10px}.frow .field{flex:1}
+  .seg{display:flex;gap:8px}
+  .seg button{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;
+    color:var(--muted);font-size:15px;font-weight:700;cursor:pointer;transition:all .15s}
+  .seg button.active{background:#6366f1;border-color:#6366f1;color:#fff}
+  #workFields.hidden{display:none}
+  .start{width:100%;background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;border-radius:12px;
+    padding:15px;color:#fff;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px}
+  .start:hover{filter:brightness(1.12)}
+
+  @media(max-width:840px){
+    .split{flex-direction:column}
+    .col{padding:26px 20px}
+    .col.money{border-right:none;border-bottom:1px solid var(--line)}
+    .tiles{gap:8px} .tile{padding:11px 10px} .tile .tv{font-size:15px}
+    .herolabel{margin-bottom:10px}
+  }
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+
+<!-- ===== 대시보드 ===== -->
+<div class="split" id="dash">
+  <!-- 월급 -->
+  <section class="col money">
+    <div class="colhead">
+      <span class="tag"><span class="dot"></span>월급</span>
+      <span class="meta" id="payMeta"></span>
+    </div>
+    <div class="hero">
+      <div class="herolabel">이번 월급 사이클 누적</div>
+      <div class="heronum" id="moneyBig">0<span class="unit">원</span></div>
+      <div class="herosub" id="moneyRound"></div>
+    </div>
+    <div class="progress">
+      <div class="prow"><span class="l">진행률 <b id="mPct">0%</b></span><span class="r" id="mLeft"></span></div>
+      <div class="bar"><i id="mBar" style="width:0%"></i></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="tl">초당</div><div class="tv" id="mSec">-</div></div>
+      <div class="tile"><div class="tl">분당</div><div class="tv" id="mMin">-</div></div>
+      <div class="tile"><div class="tl">시간당</div><div class="tv" id="mHour">-</div></div>
+      <div class="tile"><div class="tl">하루</div><div class="tv" id="mDay">-</div></div>
+    </div>
+  </section>
+
+  <!-- 칼로리 -->
+  <section class="col cal">
+    <div class="colhead">
+      <span class="tag"><span class="dot"></span>칼로리</span>
+      <span class="meta"><span id="bmrMeta"></span><span class="edit" id="editBtn">설정 변경</span></span>
+    </div>
+    <div class="hero">
+      <div class="herolabel">오늘 순 소모 칼로리</div>
+      <div class="heronum" id="calBig">0<span class="unit">kcal</span></div>
+      <div class="herosub" id="calSub"></div>
+    </div>
+    <div class="progress">
+      <div class="prow"><span class="l">오늘 <b id="cPct">0%</b></span><span class="r" id="cEaten"></span></div>
+      <div class="bar"><i id="cBar" style="width:0%"></i></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="tl">초당</div><div class="tv" id="cSec">-</div></div>
+      <div class="tile"><div class="tl">분당</div><div class="tv" id="cMin">-</div></div>
+      <div class="tile"><div class="tl">시간당</div><div class="tv" id="cHour">-</div></div>
+      <div class="tile"><div class="tl">하루(BMR)</div><div class="tv" id="cDay">-</div></div>
+    </div>
+    <div class="foodwrap">
+      <div class="foodhead"><span class="t">오늘 먹은 것</span><span class="c" id="eatCount">0개 · 0 kcal</span></div>
+      <button class="addbtn" id="addBtn">+ 음식 추가</button>
+      <div class="picker hidden" id="picker"></div>
+      <div class="eaten" id="eatenList"></div>
+      <div class="empty" id="emptyMsg">아직 안 먹었음</div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== 설정 모달 ===== -->
+<div class="overlay" id="setupOverlay">
+  <div class="setup">
+    <h2>월급 × 칼로리 설정</h2>
+    <p class="sub">지금 이 순간, 얼마 벌고 얼마 태우나</p>
+
+    <div class="field"><label>월급 (세전)</label>
+      <div class="iw"><input id="salary" type="number" placeholder="3000000"><span class="u">원</span></div></div>
+
+    <div class="field"><label>돈 카운트 기준</label>
+      <div class="seg" id="moneyMode">
+        <button data-val="24h" class="active">24시간 내내</button>
+        <button data-val="work">근무시간만</button>
+      </div>
+    </div>
+    <div id="workFields" class="hidden">
+      <div class="frow">
+        <div class="field"><label>출근</label><input id="workStart" type="time" value="09:00"></div>
+        <div class="field"><label>퇴근</label><input id="workEnd" type="time" value="18:00"></div>
+        <div class="field"><label>주 근무</label><div class="iw"><input id="daysPerWeek" type="number" value="5"><span class="u">일</span></div></div>
+      </div>
+    </div>
+
+    <div class="field"><label>월급일</label>
+      <div class="iw"><input id="payday" type="number" placeholder="25" min="1" max="31"><span class="u">일</span></div></div>
+
+    <div class="field"><label>성별</label>
+      <div class="seg" id="sex"><button data-val="male" class="active">남</button><button data-val="female">여</button></div></div>
+
+    <div class="frow">
+      <div class="field"><label>나이</label><div class="iw"><input id="age" type="number" placeholder="30"><span class="u">세</span></div></div>
+      <div class="field"><label>키</label><div class="iw"><input id="height" type="number" placeholder="175"><span class="u">cm</span></div></div>
+      <div class="field"><label>몸무게</label><div class="iw"><input id="weight" type="number" placeholder="70"><span class="u">kg</span></div></div>
+    </div>
+    <button class="start" id="startBtn">시작하기</button>
+  </div>
+</div>
+
+<script>
+const SEC_DAY=86400, KEY='moneydiet.profile', EAT_KEY='moneydiet.eaten';
+const $=id=>document.getElementById(id);
+let sex='male', moneyMode='24h';
+
+const FOODS=[
+  {e:'🍚',n:'김밥',k:300},{e:'🍗',n:'치킨',k:250},{e:'☕',n:'아메',k:10},{e:'🍔',n:'버거',k:500},
+  {e:'🍕',n:'피자',k:280},{e:'🍜',n:'라면',k:500},{e:'🍺',n:'맥주',k:150},{e:'🍫',n:'초코',k:230},
+];
+
+/* ===== 파티클 (좌:돈 / 우:불꽃) ===== */
+const cv=$('fx'), cx=cv.getContext('2d'); let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);
+const parts=[]; const pick=a=>a[Math.floor(Math.random()*a.length)];
+function spawn(emoji,o={}){parts.push({emoji,x:o.x??Math.random()*W,y:o.y??-30,
+  vx:o.vx??(Math.random()-.5)*1.1,vy:o.vy??(1.4+Math.random()*2.4),rot:Math.random()*6.28,
+  vr:(Math.random()-.5)*.2,size:o.size??16+Math.random()*16,life:o.life??9999,age:0,grav:o.grav??.035,fade:o.fade??false});}
+function burst(ems,n,x,y){for(let i=0;i<n;i++){const a=Math.random()*6.28,sp=2+Math.random()*5;
+  parts.push({emoji:pick(ems),x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,rot:Math.random()*6.28,
+  vr:(Math.random()-.5)*.4,size:20+Math.random()*16,life:70,age:0,grav:.13,fade:true});}}
+let acc=0;
+function loop(){cx.clearRect(0,0,W,H);acc++;
+  if(acc%6===0&&parts.length<110){
+    // 왼쪽 절반엔 돈, 오른쪽 절반엔 불꽃
+    if(Math.random()<.5) spawn(pick(['💵','💰','🤑','💸']),{x:Math.random()*W*0.5});
+    else spawn(pick(['🔥','✨','🔥']),{x:W*0.5+Math.random()*W*0.5,size:14+Math.random()*13,vy:1+Math.random()*2});
+  }
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.age++;p.vy+=p.grav;p.x+=p.vx;p.y+=p.vy;p.rot+=p.vr;
+    let al=p.fade?Math.max(0,1-p.age/p.life):1;
+    if(p.age>p.life||p.y>H+40){parts.splice(i,1);continue;}
+    cx.save();cx.globalAlpha=al;cx.translate(p.x,p.y);cx.rotate(p.rot);
+    cx.font=p.size+'px serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(p.emoji,0,0);cx.restore();}
+  requestAnimationFrame(loop);}
+
+/* ===== 시간/급여기간 ===== */
+function toSec(h){const[a,b]=h.split(':').map(Number);return a*3600+b*60;}
+function secToday(){const n=new Date();return(n-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/1000;}
+function isWorkday(p,date){const d=(date||new Date()).getDay(),w=p.daysPerWeek||5;
+  if(w>=7)return true; if(w===6)return d>=1&&d<=6; return d>=1&&d<=5;}
+function cycleInfo(payday){
+  const now=new Date(),day=now.getDate();
+  const cl=(y,m)=>Math.min(payday,new Date(y,m+1,0).getDate());
+  let s,e;
+  if(day>=payday){s=new Date(now.getFullYear(),now.getMonth(),cl(now.getFullYear(),now.getMonth()));
+    e=new Date(now.getFullYear(),now.getMonth()+1,cl(now.getFullYear(),now.getMonth()+1));}
+  else{s=new Date(now.getFullYear(),now.getMonth()-1,cl(now.getFullYear(),now.getMonth()-1));
+    e=new Date(now.getFullYear(),now.getMonth(),cl(now.getFullYear(),now.getMonth()));}
+  return{start:s,end:e,now,total:(e-s),elapsed:(now-s),
+    frac:Math.min(1,Math.max(0,(now-s)/(e-s))),ddays:Math.ceil((e-now)/86400000)};
+}
+/* 근무모드: 사이클 내 근무 총초 & 경과 근무초 */
+function workSeconds(p,ci){
+  const wsPer=Math.max(1,toSec(p.workEnd)-toSec(p.workStart));
+  let totalDays=0, elapsedSec=0;
+  const d=new Date(ci.start); d.setHours(0,0,0,0);
+  const endLoop=new Date(ci.end);
+  while(d<endLoop){
+    if(isWorkday(p,d)){
+      totalDays++;
+      const ws=new Date(d); ws.setHours(...p.workStart.split(':').map(Number),0,0);
+      const we=new Date(d); we.setHours(...p.workEnd.split(':').map(Number),0,0);
+      const lo=Math.max(ws.getTime(),ci.start.getTime());
+      const hi=Math.min(we.getTime(),ci.now.getTime());
+      if(hi>lo) elapsedSec+=(hi-lo)/1000;
+    }
+    d.setDate(d.getDate()+1);
+  }
+  return{totalSec:totalDays*wsPer, elapsedSec, wsPer};
+}
+
+/* ===== BMR ===== */
+function bmr(p){const b=10*p.weight+6.25*p.height-5*p.age;return p.sex==='male'?b+5:b-161;}
+
+/* ===== 먹은 것 ===== */
+function eatKey(){const n=new Date();return`${n.getFullYear()}-${n.getMonth()+1}-${n.getDate()}`;}
+function getEaten(){try{const o=JSON.parse(localStorage.getItem(EAT_KEY));if(o&&o.date===eatKey())return o.items||[];}catch{}return[];}
+function setEaten(items){localStorage.setItem(EAT_KEY,JSON.stringify({date:eatKey(),items}));}
+function eatenKcal(){return getEaten().reduce((s,f)=>s+f.k,0);}
+
+/* ===== 렌더 ===== */
+let profile=null,running=false;
+const nf=new Intl.NumberFormat('ko-KR');
+function fmt(n){return nf.format(Math.floor(n));}
+
+function moneyRate(p,ci){ // 초당 원
+  if(p.moneyMode==='work'){const w=workSeconds(p,ci);return p.salary/Math.max(1,w.totalSec);}
+  return p.salary/(ci.total/1000);
+}
+function moneyCum(p,ci){
+  if(p.moneyMode==='work'){const w=workSeconds(p,ci);return (p.salary/Math.max(1,w.totalSec))*w.elapsedSec;}
+  return p.salary*ci.frac;
+}
+
+function tick(){
+  if(!running)return;
+  const ci=cycleInfo(profile.payday);
+  // --- 월급 ---
+  const rate=moneyRate(profile,ci), cum=moneyCum(profile,ci);
+  $('moneyBig').innerHTML=fmt(cum)+'<span class="unit">원</span>';
+  $('moneyRound').textContent=Math.floor(cum/10000)+'만원';
+  $('mPct').textContent=(ci.frac*100).toFixed(2)+'%';
+  $('mBar').style.width=(ci.frac*100)+'%';
+  $('mLeft').textContent=ci.ddays<=0?'오늘 월급날! 🎉':ci.ddays+'일 남음';
+  $('payMeta').textContent=`매월 ${profile.payday}일 · 다음 ${ci.end.getMonth()+1}/${ci.end.getDate()}`;
+  $('mSec').textContent=rate.toFixed(2)+'원';
+  $('mMin').textContent=fmt(rate*60)+'원';
+  $('mHour').textContent=fmt(rate*3600)+'원';
+  $('mDay').textContent=fmt(rate*86400)+'원';
+  // --- 칼로리 ---
+  const B=bmr(profile), cps=B/SEC_DAY;
+  const burned=cps*secToday(), eaten=eatenKcal(), net=burned-eaten;
+  $('calBig').innerHTML=Math.round(net)+'<span class="unit">kcal</span>';
+  $('calSub').textContent=`지금까지 ${Math.round(burned)} 소모 · ${eaten} 섭취`;
+  const dayPct=secToday()/SEC_DAY*100;
+  $('cPct').textContent=dayPct.toFixed(2)+'%';
+  $('cBar').style.width=dayPct+'%';
+  $('cEaten').textContent=`먹은 ${eaten} kcal`;
+  $('bmrMeta').textContent=`BMR ${fmt(B)} · `;
+  $('cSec').textContent=cps.toFixed(4);
+  $('cMin').textContent=(cps*60).toFixed(2);
+  $('cHour').textContent=(cps*3600).toFixed(0);
+  $('cDay').textContent=fmt(B);
+  requestAnimationFrame(tick);
+}
+
+function renderEaten(){
+  const items=getEaten();
+  $('eatCount').textContent=`${items.length}개 · ${eatenKcal()} kcal`;
+  $('emptyMsg').style.display=items.length?'none':'block';
+  $('eatenList').innerHTML=items.map((f,i)=>
+    `<span class="chip">${f.e} ${f.n} +${f.k}<span class="x" data-i="${i}">✕</span></span>`).join('');
+}
+function buildPicker(){
+  $('picker').innerHTML=FOODS.map((f,i)=>
+    `<div class="food" data-i="${i}"><span class="em">${f.e}</span><span class="nm">${f.n}</span><span class="kc">+${f.k}</span></div>`).join('');
+}
+
+/* ===== 화면 전환 ===== */
+function showDash(){
+  $('setupOverlay').classList.add('hidden');
+  running=true; resize(); renderEaten(); tick();
+  burst(['💵','💰','🤑'],24,W*0.25,H*0.4);
+  setTimeout(()=>burst(['🔥','✨','🎉'],22,W*0.75,H*0.4),150);
+}
+function showSetup(){$('setupOverlay').classList.remove('hidden');}
+
+/* ===== 저장 ===== */
+function save(p){localStorage.setItem(KEY,JSON.stringify(p));}
+function load(){try{return JSON.parse(localStorage.getItem(KEY));}catch{return null;}}
+
+/* ===== 이벤트 ===== */
+$('sex').onclick=e=>{const b=e.target.closest('button');if(!b)return;sex=b.dataset.val;
+  $('sex').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));};
+$('moneyMode').onclick=e=>{const b=e.target.closest('button');if(!b)return;moneyMode=b.dataset.val;
+  $('moneyMode').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+  $('workFields').classList.toggle('hidden',moneyMode!=='work');};
+
+$('addBtn').onclick=()=>$('picker').classList.toggle('hidden');
+$('picker').onclick=e=>{const el=e.target.closest('.food');if(!el)return;
+  const f=FOODS[+el.dataset.i]; const items=getEaten(); items.push(f); setEaten(items); renderEaten();
+  const r=el.getBoundingClientRect(),c=cv.getBoundingClientRect();
+  burst([f.e,f.e,'🔥','💥'],16,r.left-c.left+r.width/2,r.top-c.top+r.height/2);
+  const cb=$('calBig');cb.classList.remove('pop');void cb.offsetWidth;cb.classList.add('pop');};
+$('eatenList').onclick=e=>{const x=e.target.closest('.x');if(!x)return;
+  const items=getEaten();items.splice(+x.dataset.i,1);setEaten(items);renderEaten();};
+
+$('editBtn').onclick=showSetup;
+$('startBtn').onclick=()=>{
+  const salary=+$('salary').value||0,age=+$('age').value||0,height=+$('height').value||0,
+    weight=+$('weight').value||0,payday=Math.min(31,Math.max(1,+$('payday').value||25));
+  if(salary<=0||age<=0||height<=0||weight<=0){alert('모든 항목을 올바르게 입력해 주세요.');return;}
+  profile={salary,age,height,weight,sex,payday,moneyMode,
+    workStart:$('workStart').value||'09:00',workEnd:$('workEnd').value||'18:00',
+    daysPerWeek:Math.min(7,Math.max(1,+$('daysPerWeek').value||5))};
+  save(profile); showDash();
+};
+
+/* ===== 초기화 ===== */
+buildPicker(); resize(); loop();
+(function init(){
+  const s=load(); if(!s){showSetup();return;}
+  profile=s; sex=s.sex; moneyMode=s.moneyMode||'24h';
+  $('salary').value=s.salary;$('age').value=s.age;$('height').value=s.height;$('weight').value=s.weight;
+  $('payday').value=s.payday||25;
+  if(s.workStart)$('workStart').value=s.workStart; if(s.workEnd)$('workEnd').value=s.workEnd;
+  if(s.daysPerWeek)$('daysPerWeek').value=s.daysPerWeek;
+  $('sex').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.val===s.sex));
+  $('moneyMode').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.val===moneyMode));
+  $('workFields').classList.toggle('hidden',moneyMode!=='work');
+  showDash();
+})();
+</script>
+</body>
+</html>
